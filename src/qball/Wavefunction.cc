@@ -1162,6 +1162,20 @@ void Wavefunction::shift_wf(double shift_x,double shift_y,double shift_z, int n_
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+// boost of the electrons of one atom (command boost_wf, see SlaterDet::boost_wf)
+double Wavefunction::boost_wf(const D3vector& g0, const D3vector& center, double radius)
+{
+  assert(nspin_ == 1 && nkp() == 1);
+  double nel_boosted = 0.0;
+  if ( spinactive(0) && kptactive(0) )
+  {
+    assert(sd_[0][0] != 0);
+    nel_boosted = sd_[0][0]->boost_wf(g0,center,radius);
+  }
+  return nel_boosted;
+}
+
+////////////////////////////////////////////////////////////////////////////////
 // AS: change phase of the wave function to make it real for Gamma only
 void Wavefunction::phase_wf_real(void)
 {

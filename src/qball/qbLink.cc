@@ -77,6 +77,7 @@ using namespace std;
 #include <ui/SetCmd.h>
 #include <ui/ShiftWFCmd.h>
 #include <ui/WFPhaseRealCmd.h>
+#include <ui/BoostWFCmd.h>
 #include <ui/SpeciesCmd.h>
 #include <ui/MMSpeciesCmd.h>
 #include <ui/EmpiricalPotentialCmd.h>
@@ -365,6 +366,7 @@ void qbLink::init(void) {
   ui->addCmd(new ConstraintCmd(s));
   ui->addCmd(new ShiftWFCmd(s));
   ui->addCmd(new WFPhaseRealCmd(s));
+  ui->addCmd(new BoostWFCmd(s));
   ui->addCmd(new PlotCmd(s));
   ui->addCmd(new ResetVcmCmd(s));
   ui->addCmd(new CoordinatesCmd(s));

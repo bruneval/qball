@@ -1,0 +1,35 @@
+# Test of the boost_wf command on an isolated Ne atom (PseudoDojo PBE v0.4
+# standard Ne.psp8) moving at constant velocity v = 0.5 a.u. along x.
+#
+# boost_wf multiplies the Ne states by exp(i v.(r-R)): the electrons move
+# with the nucleus from the start. This is the same physics as test
+# 02_neon_moving_etf, where all electrons are boosted by a vector potential:
+# the total energy must be E0 + N_e v^2/2 = E0 + 8 * 0.5^2 / 2 = E0 + 1 Ha.
+#
+# The phase must fit the cell: v.L = 2 pi n, here L = 4 pi bohr and n = 1.
+# The boost pushes part of each state outside the cutoff sphere, so the
+# cutoff must be higher than for the atom at rest: the energy error is
+# 0.03 Ha at 40 Ry, 5e-4 Ha at 60 Ry (used here), 3e-6 Ha at 80 Ry.
+#
+# 1) ground state with the atom at rest
+set cell 12.566370614359172 0 0 0 12.566370614359172 0 0 0 12.566370614359172 bohr
+species neon Ne.psp8
+atom Ne neon 0.0 0.0 0.0 bohr 0.5 0.0 0.0 atomicvelocity
+set xc PBE
+set ecut 60 rydberg
+set ecutprec 4 rydberg
+set force_complex_wf ON
+set wf_dyn PSDA
+set wf_diag T
+set threshold_scf 1.E-10 5
+randomize_wf
+run 0 100 5
+
+# 2) boost the states within 5 bohr of Ne, then move the atom
+set atoms_dyn IMPULSIVE
+set traveling_pseudo ON
+boost_wf Ne 5.0 bohr
+set wf_dyn ETRS
+set TD_dt 0.0125 atomictime
+set dt 0.0125 atomictime
+run 40 1
