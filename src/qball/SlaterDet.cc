@@ -38,6 +38,7 @@
 #include "Species.h"
 #include "Timer.h"
 #include "PrintMem.h"
+#include "Messages.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -2712,6 +2713,158 @@ void SlaterDet::shift_wf(double shift_x,double shift_y,double shift_z,int n_stat
 
   // AS: no orthogonalization should be necessary here
   // gram();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Boost of the electrons of one atom (the projectile) at the start of RT-TDDFT
+// (command boost_wf). The states localized around center are multiplied by
+// exp(i g0.(r-center)), so that their electrons move with velocity g0.
+// g0 must be a reciprocal lattice vector: the phase is then periodic and the
+// multiplication on the FFT grid is exact (a shift c(G) -> c(G-g0)), apart
+// from the plane-wave cutoff that removes a tiny part of each boosted state.
+// Each state is assigned from its weight w inside the sphere (center, radius):
+//   occupied, w > 0.9: boosted; occupied, w < 0.1: not boosted;
+//   occupied, 0.1 <= w <= 0.9: fatal error (state shared between atoms);
+//   empty states are never boosted (they carry no electron).
+// Orthonormality, slightly broken by the boost (overlapping tails of boosted
+// and non-boosted states, cutoff), is then restored with a Lowdin step.
+// Returns the number of boosted electrons (sum of their occupations).
+double SlaterDet::boost_wf(const D3vector& g0, const D3vector& center, double radius)
+{
+  const double w_boost = 0.9;      // more weight in the sphere: boosted
+  const double w_keep = 0.1;       // less weight in the sphere: not boosted
+  const double occ_min = 1.e-8;    // smaller occupation: empty state
+  const double ortho_max = 1.e-3;  // largest orthonormality error accepted
+
+  assert(!basis_->real());
+  assert(!ultrasoft_);
+  const int nst = c_.n();
+  const int mloc = c_.mloc();
+  const int ngwl = basis_->localsize();
+  const UnitCell& cell = basis_->cell();
+
+  FourierTransform ft(*basis_,basis_->np(0),basis_->np(1),basis_->np(2));
+  const int np0 = ft.np0();
+  const int np1 = ft.np1();
+  const int np2 = ft.np2();
+  const int np2first = ft.np2_first();
+  const int np2loc = ft.np2_loc();
+  const int nrloc = ft.np012loc();
+
+  // phase exp(i g0.(r-center)) and sphere mask on the local real-space grid,
+  // r-center being taken to the nearest periodic image
+  vector<complex<double> > phase(nrloc);
+  vector<char> inside(nrloc);
+  for ( int k = 0; k < np2loc; k++ ) {
+    const double fk = (double) (k + np2first) / np2;
+    for ( int j = 0; j < np1; j++ ) {
+      const double fj = (double) j / np1;
+      for ( int i = 0; i < np0; i++ ) {
+        const double fi = (double) i / np0;
+        const D3vector r = fi * cell.a(0) + fj * cell.a(1) + fk * cell.a(2);
+        const D3vector d0 = r - center;
+        D3vector d(0.0,0.0,0.0);
+        for ( int l = 0; l < 3; l++ ) {
+          double sl = d0 * cell.b(l) / ( 2.0 * M_PI ); // crystal coordinate
+          sl -= round(sl);
+          d = d + sl * cell.a(l);
+        }
+        const int ir = i + np0 * ( j + np1 * k );
+        phase[ir] = exp( complex<double>(0.0, g0 * d) );
+        inside[ir] = ( length(d) < radius );
+      }
+    }
+  }
+
+  // weight of each state inside the sphere: wsum[nst+n] / wsum[n]
+  vector<double> wsum(2*nst,0.0);
+  vector<complex<double> > f(nrloc);
+  for ( int n = 0; n < nst; n++ ) {
+    if ( c_.pc(n) != ctxt_.mycol() ) continue;
+    ft.backward(c_.cvalptr(mloc*c_.y(n)),&f[0]);
+    for ( int ir = 0; ir < nrloc; ir++ ) {
+      const double rho = norm(f[ir]);
+      wsum[n] += rho;
+      if ( inside[ir] ) wsum[nst+n] += rho;
+    }
+  }
+  ctxt_.dsum('A',2*nst,1,&wsum[0],2*nst);
+
+  // choose the states to boost
+  vector<bool> boost(nst,false);
+  double nel_boosted = 0.0;
+  int nshared = 0;
+  if ( ctxt_.oncoutpe() )
+    cout << "  state  occupation  weight_in_sphere  boosted" << endl;
+  for ( int n = 0; n < nst; n++ ) {
+    const double w = wsum[nst+n] / wsum[n];
+    const bool occupied = ( occ_[n] > occ_min );
+    if ( occupied && w > w_boost ) {
+      boost[n] = true;
+      nel_boosted += occ_[n];
+    }
+    else if ( occupied && w >= w_keep )
+      nshared++;
+    if ( ctxt_.oncoutpe() )
+      cout << setw(7) << n+1 << fixed << setprecision(6) << setw(12) << occ_[n]
+           << setw(18) << w << "  "
+           << ( boost[n] ? "yes" : ( occupied && w >= w_keep ? "SHARED" : "no" ) )
+           << endl;
+  }
+  if ( nshared > 0 )
+    Messages::fatal("boost_wf: " + to_string(nshared) + " occupied state(s) have between "
+                    "10% and 90% of their weight in the sphere: they are shared between "
+                    "atoms. Move the atoms further apart, change the radius, or compute "
+                    "the eigenstates in the ground state (set wf_diag T)");
+
+  const double ortho_error_start = ortho_error();
+
+  // boost: multiply by the phase in real space
+  vector<double> norm_after(nst,0.0);
+  for ( int n = 0; n < nst; n++ ) {
+    if ( !boost[n] || c_.pc(n) != ctxt_.mycol() ) continue;
+    complex<double>* p = c_.valptr(mloc*c_.y(n));
+    ft.backward(p,&f[0]);
+    for ( int ir = 0; ir < nrloc; ir++ )
+      f[ir] *= phase[ir];
+    ft.forward(&f[0],p);
+    for ( int ig = 0; ig < ngwl; ig++ )
+      norm_after[n] += norm(p[ig]);
+  }
+  ctxt_.dsum('A',nst,1,&norm_after[0],nst);
+  double norm_lost = 0.0;
+  for ( int n = 0; n < nst; n++ )
+    if ( boost[n] )
+      norm_lost = max(norm_lost, 1.0 - norm_after[n]);
+
+  // restore orthonormality
+  const double ortho_error_boost = ortho_error();
+  if ( ctxt_.oncoutpe() ) {
+    cout << scientific << setprecision(3)
+         << "  largest norm lost to the plane-wave cutoff by a boosted state: "
+         << norm_lost << endl
+         << "  orthonormality error |S-1| before boost: " << ortho_error_start
+         << ", after boost: " << ortho_error_boost;
+  }
+  // the boost shifts the plane-wave coefficients by g0: the part pushed
+  // outside the cutoff sphere is lost, and the energy is then wrong
+  // (Ne, v = 0.5: norm lost 5e-4 and error 0.03 Ha at 40 Ry, 5e-6 and
+  // 5e-4 Ha at 60 Ry)
+  if ( norm_lost > 1.e-5 && ctxt_.oncoutpe() )
+    cout << endl << "<WARNING> boost_wf: a boosted state lost " << norm_lost
+         << " of its norm to the plane-wave cutoff: increase ecut </WARNING>";
+  if ( ortho_error_boost > ortho_max ) {
+    if ( ctxt_.oncoutpe() ) cout << endl;
+    Messages::fatal("boost_wf: the boost breaks the orthonormality of the states too much "
+                    "(more than 1e-3): the boosted and non-boosted states overlap. "
+                    "Move the atoms further apart");
+  }
+  lowdin();
+  const double ortho_error_end = ortho_error();
+  if ( ctxt_.oncoutpe() )
+    cout << ", after Lowdin: " << ortho_error_end << endl << fixed;
+
+  return nel_boosted;
 }
 
 ////////////////////////////////////////////////////////////////////////////////

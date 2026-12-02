@@ -1,0 +1,39 @@
+# Start of a binary collision: Ne projectile (PseudoDojo PBE v0.4 standard
+# Ne.psp8, 8 electrons) moving at v = 0.5 a.u. along x towards a He atom at
+# rest (PseudoDojo PBE v0.4 standard He.psp8, 2 electrons), 12.57 bohr away.
+#
+# boost_wf must boost the 4 Ne states (8 electrons) and leave the He 1s state
+# at rest. Then:
+#   - the total energy is E0 + 8 * 0.5^2 / 2 = E0 + 1 Ha (up to the cutoff
+#     error of 5e-4 Ha, see 05_neon_boost) and stays constant while the atoms
+#     are far apart;
+#   - the electronic dipole -int x n(r) changes at the rate -8 v = -4 a.u.:
+#     the Ne electrons move with the nucleus, the He electrons stay.
+#
+# The phase must fit the cell: v.Lx = 2 pi n, here Lx = 8 pi bohr and n = 2.
+#
+# 1) ground state with both atoms at rest
+set cell 25.132741228718345 0 0 0 12 0 0 0 12 bohr
+species neon   Ne.psp8
+species helium He.psp8
+atom Ne neon    6.283185307179586 6.0 6.0 bohr  0.5 0.0 0.0 atomicvelocity
+atom He helium 18.849555921538759 6.0 6.0 bohr
+set xc PBE
+set ecut 60 rydberg
+set ecutprec 4 rydberg
+set force_complex_wf ON
+set wf_dyn PSDA
+set wf_diag T
+set threshold_scf 1.E-10 5
+randomize_wf
+run 0 100 5
+
+# 2) boost the states within 5 bohr of Ne, then move Ne (He stays at rest)
+set atoms_dyn IMPULSIVE
+set traveling_pseudo ON
+boost_wf Ne 5.0 bohr
+set density_dipole ON
+set wf_dyn ETRS
+set TD_dt 0.0125 atomictime
+set dt 0.0125 atomictime
+run 20 1

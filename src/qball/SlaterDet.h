@@ -121,6 +121,9 @@ class SlaterDet {
   void shift_wf(double shift_x,double shift_y,double shift_z,int n_state);
   // AS: change phase of the wave function to make it real for Gamma only
   void phase_wf_real(void);
+  // give the velocity g0 to the electrons of the states localized within
+  // radius of center (see SlaterDet.cc); returns the number of boosted electrons
+  double boost_wf(const D3vector& g0, const D3vector& center, double radius);
   void cleanup(void);
   void reset(void);
   void gram();

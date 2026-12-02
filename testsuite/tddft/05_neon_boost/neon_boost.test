@@ -1,0 +1,23 @@
+Test       : RT-TDDFT moving Neon with boosted electrons (boost_wf)
+Program    : qball
+TestGroups : short-run
+Enabled    : Yes
+
+ExtraFile  : Ne.psp8
+Input      : neon_boost.inp
+
+# ground state (first value in the output)
+match ; etotal_gs     ; GREPFIELD(out, '<etotal>', 2) ; -33.35641595
+# all 8 electrons of Ne are boosted
+match ; boosted_electrons ; GREPFIELD(out, '<boost_wf_nel>', 2) ; 8.0
+# The expected values below are exact, not taken from a previous run:
+# the energy must be E0 + 1 Ha at all times. Tolerance 1e-3 Ha covers the
+# cutoff error (5e-4 Ha at 60 Ry); without the boost the error is 0.8 Ha at
+# step 1.
+Precision  : 1e-3
+match ; etotal_step1  ; SHELL(grep -a '<etotal>' out | sed -n 2p | awk '{printf $2}') ; -32.35641595
+match ; etotal_step40 ; SHELL(grep -a '<etotal>' out | tail -1 | awk '{printf $2}')   ; -32.35641595
+# The electrons move with the nucleus, so A^nl.v = 0 (9e-4 at 60 Ry from the
+# cutoff error; without the boost it is about 0.1)
+Precision  : 2e-3
+match ; anl_dot_v_step40 ; SHELL(grep -a '<anl_dot_v>' out | tail -1 | awk '{printf $3}') ; 0.0

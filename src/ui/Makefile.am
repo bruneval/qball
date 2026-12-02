@@ -40,6 +40,7 @@ noinst_HEADERS =                            \
 	SetCmd.h \
 	SetVelCmd.h \
 	ShiftWFCmd.h \
+	BoostWFCmd.h \
 	SpeciesCmd.h \
 	StatusCmd.h \
 	StrainCmd.h \

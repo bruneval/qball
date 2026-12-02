@@ -1,0 +1,28 @@
+Test       : RT-TDDFT Ne projectile boosted towards a He atom at rest (boost_wf)
+Program    : qball
+TestGroups : short-run
+Enabled    : Yes
+
+ExtraFile  : Ne.psp8
+ExtraFile  : He.psp8
+Input      : neon_helium_boost.inp
+
+# ground state (first value in the output)
+match ; etotal_gs     ; GREPFIELD(out, '<etotal>', 2) ; -36.21403531
+# only the 8 electrons of Ne are boosted, not the 2 electrons of He
+match ; boosted_electrons ; GREPFIELD(out, '<boost_wf_nel>', 2) ; 8.0
+# The expected values below are exact, not taken from a previous run.
+# Energy: E0 + 8 * 0.5^2 / 2 = E0 + 1 Ha (cutoff error 5e-4 Ha at 60 Ry).
+# Without the boost it is E0 + 0.18 Ha at step 1 and E0 + 1.01 Ha at step 20.
+Precision  : 1e-3
+match ; etotal_step1  ; SHELL(grep -a '<etotal>' out | sed -n 2p | awk '{printf $2}') ; -35.21403531
+match ; etotal_step20 ; SHELL(grep -a '<etotal>' out | tail -1 | awk '{printf $2}')   ; -35.21403531
+# Rate of change of the x dipole -int x n(r) between steps 1 and 20
+# (19 steps of 0.0125 a.u.): -8 v = -4 when the 8 Ne electrons follow the
+# nucleus and the He electrons stay (-0.42 without the boost).
+Precision  : 1e-2
+match ; dipole_rate_x ; SHELL(grep -a '<electronic_dipole_density>' out | awk 'NR==1{d=$2} {l=$2} END{print (l-d)/(19*0.0125)}') ; -4.0
+# A^nl.v of Ne = 0 when its electrons move with it (7.5e-4 at 60 Ry from the
+# cutoff error; 0.12 without the boost)
+Precision  : 2e-3
+match ; anl_dot_v_step20 ; SHELL(grep -a '<anl_dot_v>' out | tail -1 | awk '{printf $3}') ; 0.0
