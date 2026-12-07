@@ -1,15 +1,14 @@
 QBALL code is written in C++14
 
-It is not actively maintained any longer.
+It is not actively maintained any longer by the authors.
 It requires some options to compile properly with modern g++ (16.2.1)
 
 
 I am not a developer of the code. I am not a C++ coder.
+I am a simple user.
 
 
-No new developpment should be undertaken. Just bug fixes.
-Exception agreed with the user: the boost_wf command (electrons of a projectile
-moving with its nucleus at the start of RT-TDDFT, see "help boost_wf").
+No new developpment should be undertaken unless I explicitely ask.
 Keep your commit message short and understandable for a user that does not know the code.
 
 
